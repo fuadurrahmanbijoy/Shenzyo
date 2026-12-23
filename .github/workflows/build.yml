@@ -1,0 +1,35 @@
+name: Build Shinzo
+on:
+  push:
+    paths: ['Shinzo_v*.zip', '.github/workflows/build.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip the latest version
+        run: |
+          ZIP=$(ls Shinzo_v*.zip | sort -V | tail -n 1)
+          unzip -q "$ZIP" -d project
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
+      - run: gradle -p project assembleRelease
+      - name: Publish the APK as a GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ZIP=$(ls Shinzo_v*.zip | sort -V | tail -n 1)
+          TAG=$(basename "$ZIP" .zip | sed 's/Shinzo_//')
+          APK="Shinzo_${TAG}.apk"
+          cp project/app/build/outputs/apk/release/app-release.apk "$APK"
+          gh release view "$TAG" >/dev/null 2>&1 \
+            && gh release upload "$TAG" "$APK" --clobber \
+            || gh release create "$TAG" "$APK" --title "Shinzo $TAG" --notes "Release APK"
